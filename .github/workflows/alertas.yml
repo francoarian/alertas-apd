@@ -45,7 +45,7 @@ jobs:
 
       - name: Guardar estado
         run: |
-          git add -A vistos.json subs.enc docs/data 2>/dev/null || true
+          for f in vistos.json subs.enc docs/data; do [ -e "$f" ] && git add -A "$f"; done
           if ! git diff --cached --quiet; then
             git config user.name "alertas-apd"
             git config user.email "alertas-apd@users.noreply.github.com"
