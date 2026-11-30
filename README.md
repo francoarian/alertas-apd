@@ -1,38 +1,41 @@
 # Alertas APD (Actos Públicos Digitales - ABC)
 
 Revisa cada 30 minutos (7 a 23 h) las ofertas de **Morón, Ituzaingó y La Matanza**,
-nivel **Técnico Profesional**, y te manda un **email** cuando aparece un cargo que está
-dentro de las incumbencias de tu título (Técnico en Electrónica, Id Oficial 9737).
-Corre gratis en GitHub Actions, así que no necesitás tener la compu prendida.
+nivel **Técnico Profesional**, y te manda una **notificación al celular** cuando aparece un
+cargo dentro de las incumbencias de tu título (Técnico en Electrónica, Id Oficial 9737).
+Corre gratis en GitHub Actions: no necesitás tener la compu prendida.
 
-## Puesta en marcha (una sola vez, ~10 minutos)
+## Puesta en marcha (2 minutos)
 
-1. **Creá una cuenta en GitHub** (si no tenés) y un repositorio **privado** nuevo, p. ej. `alertas-apd`.
-   Subí estos archivos (`agente.py`, `config.json`, `.github/workflows/alertas.yml`, este README).
-2. **Contraseña de aplicación de Gmail**: entrá a https://myaccount.google.com/apppasswords
-   (requiere verificación en 2 pasos activada), creá una llamada "alertas" y copiá las 16 letras.
-3. En el repo: **Settings → Secrets and variables → Actions → New repository secret** y creá:
-   - `SMTP_USER` = tu Gmail
-   - `SMTP_PASS` = la contraseña de aplicación (16 letras, sin espacios)
-   - `MAIL_TO` = (opcional) otro email donde recibir los avisos
-4. Pestaña **Actions** → "Alertas APD" → **Run workflow** para probarlo ya.
-   Abrí el resultado: deberías ver líneas como `MORON: 230 ofertas recibidas`.
+1. Instalá la app **ntfy** en el celular (Play Store / App Store, es gratis, sin cuenta).
+2. En la app tocá **+** (Suscribirse a un tema) y escribí exactamente: `apd-999a2f1f75a2`
+   (dejá el servidor por defecto, ntfy.sh). En Android, permití las notificaciones.
+3. En GitHub: pestaña **Actions** → **Alertas APD** → **Run workflow** → **Run workflow**.
+   Te tiene que llegar un "Aviso de prueba" al celular, y en el log vas a ver
+   cuántas ofertas trajo de cada distrito.
 
-La primera vez te va a llegar un email con **todas** las ofertas abiertas que coinciden; después,
-solo las nuevas.
+Después funciona solo. La primera vez te avisa todas las ofertas abiertas que coinciden;
+después, solo las nuevas. Tocando la notificación se abre Actos Públicos Digitales.
+
+> El nombre del canal funciona como contraseña: no lo compartas.
+> Si querés cambiarlo, editá `ntfy_topic` en `config.json` y suscribite al nuevo nombre.
 
 ## Cambiar filtros
 
 Editá `config.json`: distritos, niveles, turnos o la lista de incumbencias (código → nombre).
-Si actualizás tu título o sumás otro, agregá sus códigos de área.
 
 ## Si algo falla
 
-- **`0 ofertas recibidas` o error de conexión en los 3 distritos**: es posible que ABC bloquee
-  pedidos desde servidores fuera de Argentina (GitHub corre en EE.UU.). En ese caso se puede
-  correr el mismo `agente.py` en tu compu con el Programador de tareas de Windows.
-- **Llegan ofertas pero no coincide ninguna** cuando sabés que hay: corré `python agente.py --debug`
-  (o mirá el log) para ver los nombres reales de los campos y ajustar `CAMPOS_AREA` en `agente.py`.
-- `python agente.py --prueba` muestra qué avisaría, sin mandar email.
+- **`0 ofertas recibidas` o error de conexión en los 3 distritos**: ABC podría bloquear
+  pedidos desde servidores fuera de Argentina (GitHub corre en EE.UU.). Alternativa: correr
+  `agente.py` en una compu con el Programador de tareas de Windows.
+- **Llegan ofertas pero no coincide ninguna** cuando sabés que hay: mirá la salida de
+  `python agente.py --debug` y ajustá `CAMPOS_AREA` en `agente.py`.
+- `python agente.py --prueba` muestra qué avisaría, sin mandar nada.
 
-> Nota: según tu listado, tu título **requiere conjunción con título o capacitación docente**.
+## Email (opcional)
+
+Si además querés email: cargá los secrets `SMTP_USER` y `SMTP_PASS` (contraseña de
+aplicación de Gmail) en Settings → Secrets and variables → Actions.
+
+> Tu título **requiere conjunción con título o capacitación docente**.

@@ -9,8 +9,11 @@ Uso:
   python agente.py            # corre normalmente (envia email si hay novedades)
   python agente.py --prueba   # no envia email ni guarda; imprime lo que encontraria
   python agente.py --debug    # imprime un registro crudo de la API para ver sus campos
+  python agente.py --aviso-prueba   # ademas manda una notificacion de prueba al celular
 
-Variables de entorno para el email (en GitHub: Settings > Secrets > Actions):
+Aviso principal: notificacion push al celular con la app ntfy (canal = "ntfy_topic"
+en config.json). Email opcional, con variables de entorno
+(en GitHub: Settings > Secrets > Actions):
   SMTP_USER   tu cuenta de Gmail (ej: tunombre@gmail.com)
   SMTP_PASS   "contrasena de aplicacion" de Google (16 letras)
   MAIL_TO     destinatario (opcional; por defecto = SMTP_USER)
@@ -156,6 +159,57 @@ def fila_html(cod, d):
     )
 
 
+def texto_oferta(cod, d):
+    partes = [
+        f"**{g(d, 'cargo')}** ({cod})",
+        f"{g(d, 'descdistrito')} · {g(d, 'escuela', 'nombreescuela', 'descescuela')}",
+    ]
+    extra = " · ".join(str(x) for x in (
+        g(d, "cursodivision"), g(d, "turno"),
+        (f"{g(d, 'hsmodulos', 'horas')} hs/mód" if g(d, "hsmodulos", "horas") else ""),
+        g(d, "supl_revista", "revista", "situacionrevista"),
+    ) if x)
+    if extra:
+        partes.append(extra)
+    if g(d, "finoferta"):
+        partes.append(f"Cierra: {g(d, 'finoferta')}")
+    return "\n".join(partes)
+
+
+def enviar_ntfy(topic, nuevas):
+    """Notificacion push al celular via ntfy.sh (agrupa en mensajes de ~3500 bytes)."""
+    bloques, actual = [], ""
+    for c, d in nuevas:
+        t = texto_oferta(c, d)
+        if actual and len((actual + "\n\n" + t).encode()) > 3500:
+            bloques.append(actual)
+            actual = t
+        else:
+            actual = (actual + "\n\n" + t) if actual else t
+    if actual:
+        bloques.append(actual)
+    total = len(bloques)
+    for i, cuerpo in enumerate(bloques, 1):
+        titulo = f"{len(nuevas)} oferta(s) nueva(s) en APD"
+        if total > 1:
+            titulo += f" ({i}/{total})"
+        payload = {
+            "topic": topic,
+            "title": titulo,
+            "message": cuerpo,
+            "markdown": True,
+            "tags": ["school"],
+            "priority": 4,
+            "click": LINK_APD,
+            "actions": [{"action": "view", "label": "Abrir APD", "url": LINK_APD}],
+        }
+        req = urllib.request.Request(
+            "https://ntfy.sh/", data=json.dumps(payload).encode(),
+            headers={"Content-Type": "application/json"}, method="POST")
+        with urllib.request.urlopen(req, timeout=30) as r:
+            r.read()
+
+
 def enviar_email(nuevas):
     user = os.environ["SMTP_USER"]
     pwd = os.environ["SMTP_PASS"]
@@ -185,6 +239,11 @@ def main():
     prueba = "--prueba" in sys.argv
     debug = "--debug" in sys.argv
     cfg = json.loads(CONFIG.read_text(encoding="utf-8"))
+    if "--aviso-prueba" in sys.argv:
+        enviar_ntfy(os.environ.get("NTFY_TOPIC") or cfg["ntfy_topic"], [("TEST", {
+            "cargo": "Aviso de prueba: si ves esto, las alertas funcionan",
+            "descdistrito": "MORON", "escuela": "Escuela de ejemplo"})])
+        print("Aviso de prueba enviado.")
     vistos = set(json.loads(VISTOS.read_text())) if VISTOS.exists() else set()
 
     docs, errores = [], []
@@ -211,10 +270,22 @@ def main():
 
     if prueba or not nuevas:
         return
-    enviar_email(nuevas)
+
+    topic = os.environ.get("NTFY_TOPIC") or cfg.get("ntfy_topic")
+    avisado = False
+    if topic:
+        enviar_ntfy(topic, nuevas)
+        print("Notificacion enviada al celular (ntfy).")
+        avisado = True
+    if os.environ.get("SMTP_USER") and os.environ.get("SMTP_PASS"):
+        enviar_email(nuevas)
+        print("Email enviado.")
+        avisado = True
+    if not avisado:
+        sys.exit("No hay canal de aviso configurado (ntfy_topic en config.json o SMTP_USER/SMTP_PASS).")
+
     vistos |= {id_oferta(d) for _, d in nuevas}
     VISTOS.write_text(json.dumps(sorted(vistos), indent=0))
-    print("Email enviado.")
 
 
 if __name__ == "__main__":

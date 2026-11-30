@@ -4,7 +4,12 @@ on:
   schedule:
     # Cada 30 min entre las 7:00 y las 23:00 hora Argentina (10:00-02:00 UTC)
     - cron: "*/30 10-23,0-2 * * *"
-  workflow_dispatch: {}   # permite correrlo a mano desde la pestana Actions
+  workflow_dispatch:       # permite correrlo a mano desde la pestana Actions
+    inputs:
+      aviso_prueba:
+        description: "Mandar tambien una notificacion de prueba al celular"
+        type: boolean
+        default: true
 
 permissions:
   contents: write          # para guardar vistos.json en el repo
@@ -26,7 +31,7 @@ jobs:
           SMTP_USER: ${{ secrets.SMTP_USER }}
           SMTP_PASS: ${{ secrets.SMTP_PASS }}
           MAIL_TO: ${{ secrets.MAIL_TO }}
-        run: python agente.py
+        run: python agente.py ${{ inputs.aviso_prueba && '--aviso-prueba' || '' }}
       - name: Guardar ofertas ya avisadas
         run: |
           if [ -n "$(git status --porcelain vistos.json)" ]; then

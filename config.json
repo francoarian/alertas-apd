@@ -1,4 +1,7 @@
 {
+  "_comentario_ntfy": "Canal de notificaciones al celular (app ntfy). Suscribite a este nombre exacto en la app.",
+  "ntfy_topic": "apd-999a2f1f75a2",
+
   "distritos": ["MORON", "ITUZAINGO", "LA MATANZA"],
   "niveles": ["TECNICO PROFESIONAL"],
 
