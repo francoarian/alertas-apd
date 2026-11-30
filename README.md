@@ -20,9 +20,13 @@ después, solo las nuevas. Tocando la notificación se abre Actos Públicos Digi
 > El nombre del canal funciona como contraseña: no lo compartas.
 > Si querés cambiarlo, editá `ntfy_topic` en `config.json` y suscribite al nuevo nombre.
 
-## Cambiar filtros
+## Cambiar filtros / agregar otra persona
 
-Editá `config.json`: distritos, niveles, turnos o la lista de incumbencias (código → nombre).
+`config.json` tiene una lista de `perfiles`, uno por persona. Cada perfil tiene su nombre,
+su canal de ntfy (`ntfy_topic`, distinto para cada uno), distritos, niveles, turnos e
+incumbencias (código → nombre, sacados del PDF de *Puntajes de Título* de ABC).
+Para sumar a alguien, copiá un perfil, cambiá esos datos y que esa persona se suscriba a su
+canal en la app ntfy. Con `"activo": false` se pausa un perfil.
 
 ## Si algo falla
 

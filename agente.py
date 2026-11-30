@@ -248,8 +248,8 @@ def texto_oferta(cod, d):
     rev = g(d, "supl_revista")
     rev = REVISTA.get(str(rev).upper(), rev)
     per = ""
-    if g(d, "supl_desde") or g(d, "supl_hasta"):
-        desde, hasta = fecha(g(d, "supl_desde")), fecha(g(d, "supl_hasta"))
+    desde, hasta = fecha(g(d, "supl_desde")), fecha(g(d, "supl_hasta"))
+    if desde or hasta:
         per = f"{desde} al {hasta}" if desde and hasta else (f"desde {desde}" if desde else f"hasta {hasta}")
     if rev or per:
         L.append("📄 " + " · ".join(x for x in (str(rev), per) if x))
@@ -295,10 +295,10 @@ def enviar_ntfy(topic, nuevas):
             r.read()
 
 
-def enviar_email(nuevas):
+def enviar_email(nuevas, to=None):
     user = os.environ["SMTP_USER"]
     pwd = os.environ["SMTP_PASS"]
-    to = os.environ.get("MAIL_TO") or user
+    to = to or os.environ.get("MAIL_TO") or user
     filas = "\n".join(fila_html(c, d) for c, d in nuevas)
     cuerpo = f"""<html><body style="font-family:Arial,sans-serif">
 <p>Se publicaron <b>{len(nuevas)}</b> oferta(s) nuevas en Actos Públicos Digitales que coinciden con tus incumbencias:</p>
@@ -320,67 +320,102 @@ def enviar_email(nuevas):
         s.sendmail(user, [x.strip() for x in to.split(",")], msg.as_string())
 
 
+def cargar_perfiles(cfg):
+    """config.json puede tener "perfiles": [...] o (formato viejo) un solo perfil suelto."""
+    if "perfiles" in cfg:
+        return [p for p in cfg["perfiles"] if p.get("activo", True)]
+    return [dict(cfg, nombre=cfg.get("nombre", "principal"))]
+
+
+def cargar_vistos(perfiles):
+    if not VISTOS.exists():
+        return {}
+    data = json.loads(VISTOS.read_text())
+    if isinstance(data, list):  # formato viejo: lista unica -> primer perfil
+        return {perfiles[0]["nombre"]: set(data)}
+    return {k: set(v) for k, v in data.items()}
+
+
+def log_ofertas(candidatas, vistos):
+    for c, d in candidatas:
+        marca = "NUEVA" if id_oferta(d) not in vistos else "ya avisada"
+        dias = ",".join(f"{k[:3]}={g(d, k)}" for k, _ in DIAS if str(g(d, k)).strip())
+        print(f"    - [{marca}] [{c}] {g(d, 'descdistrito')} | {g(d, 'escuela')} | iddetalle={g(d, 'iddetalle')} "
+              f"curso={g(d, 'cursodivision')} turno={g(d, 'turno')} hs={g(d, 'hsmodulos')} {dias} "
+              f"revista={g(d, 'supl_revista')} cierre={g(d, 'finoferta')}")
+
+
 def main():
     prueba = "--prueba" in sys.argv
     debug = "--debug" in sys.argv
     cfg = json.loads(CONFIG.read_text(encoding="utf-8"))
-    if "--aviso-prueba" in sys.argv:
-        enviar_ntfy(os.environ.get("NTFY_TOPIC") or cfg["ntfy_topic"], [("TEST", {
-            "cargo": "Aviso de prueba: si ves esto, las alertas funcionan",
-            "descdistrito": "MORON", "escuela": "Escuela de ejemplo"})])
-        print("Aviso de prueba enviado.")
-    vistos = set(json.loads(VISTOS.read_text())) if VISTOS.exists() else set()
+    perfiles = cargar_perfiles(cfg)
 
-    docs, errores = [], []
-    for dist in cfg["distritos"]:
+    if "--aviso-prueba" in sys.argv:
+        for p in perfiles:
+            if p.get("ntfy_topic"):
+                enviar_ntfy(p["ntfy_topic"], [("TEST", {
+                    "descripcionarea": f"Aviso de prueba para {p['nombre']}: si ves esto, las alertas funcionan",
+                    "descdistrito": ", ".join(p["distritos"])})])
+                print(f"Aviso de prueba enviado a {p['nombre']}.")
+
+    vistos = cargar_vistos(perfiles)
+
+    # Una sola consulta por distrito, con los niveles de todos los perfiles que lo usan
+    por_distrito = {}
+    for p in perfiles:
+        for dist in p["distritos"]:
+            por_distrito.setdefault(norm(dist), set()).update(p.get("niveles", []))
+    docs, errores = {}, []
+    for dist, niveles in por_distrito.items():
         try:
-            r = consultar(dist, cfg.get("niveles", []))
-            print(f"{dist}: {len(r)} ofertas recibidas")
-            docs += r
+            r = consultar(dist, sorted(niveles))
+            print(f"{dist}: {len(r)} ofertas recibidas ({', '.join(sorted(niveles)) or 'todos los niveles'})")
+            docs[dist] = r
         except Exception as ex:
             errores.append(f"{dist}: {ex}")
             print(f"ERROR consultando {dist}: {ex}", file=sys.stderr)
 
-    if docs:
-        print("Campos de la API:", ", ".join(sorted(docs[0].keys())))
-        print("Ejemplo:", json.dumps({k: docs[0].get(k) for k in CAMPOS_AREA + ["descnivelmodalidad", "estado", "finoferta"] if k in docs[0]}, ensure_ascii=False))
-    from collections import Counter
-    print("Estados:", dict(Counter(str(g(d, "estado")) for d in docs)))
+    todos = [d for r in docs.values() for d in r]
     if debug:
-        print(json.dumps(docs[:2], indent=2, ensure_ascii=False))
+        print("Campos de la API:", ", ".join(sorted(todos[0].keys())) if todos else "-")
+        print(json.dumps(todos[:2], indent=2, ensure_ascii=False))
         return
-    if errores and not docs:
+    if errores and not todos:
         sys.exit("No se pudo consultar ningun distrito: " + "; ".join(errores))
 
-    candidatas = filtrar(docs, cfg)
-    nuevas = [(c, d) for c, d in candidatas if id_oferta(d) not in vistos]
-    print(f"Coinciden: {len(candidatas)} | Nuevas: {len(nuevas)}")
-    for c, d in candidatas:
-        marca = "NUEVA" if id_oferta(d) not in vistos else "ya avisada"
-        dias = ",".join(f"{k[:3]}={g(d, k)}" for k, _ in DIAS if str(g(d, k)).strip())
-        print(f"  - [{marca}] [{c}] {g(d, 'descdistrito')} | {g(d, 'escuela')} | idoferta={g(d, 'idoferta')} "
-              f"iddetalle={g(d, 'iddetalle')} cupof={g(d, 'cupof')} curso={g(d, 'cursodivision')} "
-              f"turno={g(d, 'turno')} hs={g(d, 'hsmodulos')} {dias} revista={g(d, 'supl_revista')} "
-              f"desde={g(d, 'supl_desde')} hasta={g(d, 'supl_hasta')} cierre={g(d, 'finoferta')}")
+    fallos = []
+    for p in perfiles:
+        nombre = p["nombre"]
+        mios = [d for dist in p["distritos"] for d in docs.get(norm(dist), [])]
+        ya = vistos.setdefault(nombre, set())
+        candidatas = filtrar(mios, p)
+        nuevas = [(c, d) for c, d in candidatas if id_oferta(d) not in ya]
+        print(f"[{nombre}] Coinciden: {len(candidatas)} | Nuevas: {len(nuevas)}")
+        log_ofertas(candidatas, ya)
+        if prueba or not nuevas:
+            continue
+        try:
+            avisado = False
+            if p.get("ntfy_topic"):
+                enviar_ntfy(p["ntfy_topic"], nuevas)
+                print(f"[{nombre}] Notificacion enviada (ntfy).")
+                avisado = True
+            if p.get("email") and os.environ.get("SMTP_USER") and os.environ.get("SMTP_PASS"):
+                enviar_email(nuevas, p["email"])
+                print(f"[{nombre}] Email enviado.")
+                avisado = True
+            if not avisado:
+                raise RuntimeError("sin canal de aviso (ntfy_topic o email)")
+            ya |= {id_oferta(d) for _, d in nuevas}
+        except Exception as ex:
+            fallos.append(f"{nombre}: {ex}")
+            print(f"[{nombre}] ERROR al avisar: {ex}", file=sys.stderr)
 
-    if prueba or not nuevas:
-        return
-
-    topic = os.environ.get("NTFY_TOPIC") or cfg.get("ntfy_topic")
-    avisado = False
-    if topic:
-        enviar_ntfy(topic, nuevas)
-        print("Notificacion enviada al celular (ntfy).")
-        avisado = True
-    if os.environ.get("SMTP_USER") and os.environ.get("SMTP_PASS"):
-        enviar_email(nuevas)
-        print("Email enviado.")
-        avisado = True
-    if not avisado:
-        sys.exit("No hay canal de aviso configurado (ntfy_topic en config.json o SMTP_USER/SMTP_PASS).")
-
-    vistos |= {id_oferta(d) for _, d in nuevas}
-    VISTOS.write_text(json.dumps(sorted(vistos), indent=0))
+    if not prueba:
+        VISTOS.write_text(json.dumps({k: sorted(v) for k, v in vistos.items()}, indent=0))
+    if fallos:
+        sys.exit("Fallaron avisos: " + "; ".join(fallos))
 
 
 if __name__ == "__main__":
