@@ -4,15 +4,20 @@ on:
   schedule:
     # Cada 30 min entre las 7:00 y las 23:00 hora Argentina (10:00-02:00 UTC)
     - cron: "*/30 10-23,0-2 * * *"
+  push:
+    branches: [main]
+    paths: ["docs/**", "config.json", "agente.py", "webpush.py"]
   workflow_dispatch:       # permite correrlo a mano desde la pestana Actions
     inputs:
       aviso_prueba:
-        description: "Mandar tambien una notificacion de prueba al celular"
+        description: "Mandar tambien una notificacion de prueba a los dispositivos suscriptos"
         type: boolean
-        default: true
+        default: false
 
 permissions:
-  contents: write          # para guardar vistos.json en el repo
+  contents: write          # guardar vistos.json, subs.enc y los datos de la app
+  pages: write             # publicar la app
+  id-token: write
 
 concurrency:
   group: alertas-apd
@@ -21,23 +26,43 @@ concurrency:
 jobs:
   revisar:
     runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Buscar ofertas
+      - run: pip install --quiet cryptography
+
+      - name: Buscar ofertas y avisar
+        id: agente
+        continue-on-error: true   # aunque ABC falle, publicamos la app con el ultimo listado
         env:
-          SMTP_USER: ${{ secrets.SMTP_USER }}
-          SMTP_PASS: ${{ secrets.SMTP_PASS }}
-          MAIL_TO: ${{ secrets.MAIL_TO }}
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
         run: python agente.py ${{ inputs.aviso_prueba && '--aviso-prueba' || '' }}
-      - name: Guardar ofertas ya avisadas
+
+      - name: Guardar estado
         run: |
-          if [ -n "$(git status --porcelain vistos.json)" ]; then
+          git add -A vistos.json subs.enc docs/data 2>/dev/null || true
+          if ! git diff --cached --quiet; then
             git config user.name "alertas-apd"
             git config user.email "alertas-apd@users.noreply.github.com"
-            git add vistos.json
-            git commit -m "Actualizar ofertas avisadas"
+            git commit -m "Actualizar ofertas [skip ci]"
+            git pull --rebase --quiet origin main
             git push
           fi
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs
+      - id: deploy
+        uses: actions/deploy-pages@v4
+
+      - name: Resultado
+        if: steps.agente.outcome == 'failure'
+        run: |
+          echo "::warning::La busqueda de ofertas fallo (ver paso 'Buscar ofertas y avisar'). La app se publico con el ultimo listado."
+          exit 1

@@ -1,11 +1,13 @@
 {
-  "_comentario": "Un perfil por persona. Cada uno tiene sus distritos, niveles, incumbencias (codigo -> nombre, del PDF de Puntajes de Titulo) y su propio canal de ntfy. turnos vacio = cualquiera.",
+  "_comentario": "Un perfil por persona. Cada uno tiene sus distritos, niveles, incumbencias (codigo -> nombre, del PDF de Puntajes de Titulo). turnos vacio = cualquiera.",
+  "app_url": "https://francoarian.github.io/alertas-apd/",
+  "canal_suscripciones": "apd-subs-a68215f85b1019fa",
   "perfiles": [
     {
       "nombre": "Franco",
+      "slug": "franco",
       "activo": true,
-      "_titulo": "Tecnico en Electronica (Id Oficial 9737)",
-      "ntfy_topic": "apd-999a2f1f75a2",
+      "titulo": "Técnico en Electrónica",
       "distritos": [
         "MORON",
         "ITUZAINGO",

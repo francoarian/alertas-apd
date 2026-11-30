@@ -1,22 +1,23 @@
 #!/usr/bin/env python3
 """
-Agente de alertas de Actos Publicos Digitales (ABC - Prov. de Buenos Aires).
+Agente de Alertas APD (Actos Publicos Digitales - ABC, Prov. de Buenos Aires).
 
-Consulta las ofertas publicadas, filtra por distrito / nivel / incumbencias
-y envia un email con las ofertas NUEVAS (las ya avisadas se guardan en vistos.json).
+Cada corrida:
+  1. Consulta las ofertas vigentes de los distritos/niveles de todos los perfiles.
+  2. Filtra por las incumbencias de cada perfil (config.json).
+  3. Escribe los datos de la app web en docs/data/ (se publica en GitHub Pages).
+  4. Manda notificaciones push a los dispositivos suscriptos de cada perfil.
 
 Uso:
-  python agente.py            # corre normalmente (envia email si hay novedades)
-  python agente.py --prueba   # no envia email ni guarda; imprime lo que encontraria
-  python agente.py --debug    # imprime un registro crudo de la API para ver sus campos
-  python agente.py --aviso-prueba   # ademas manda una notificacion de prueba al celular
+  python agente.py                 # corrida normal
+  python agente.py --prueba        # no avisa ni guarda estado
+  python agente.py --debug         # muestra registros crudos de la API
+  python agente.py --aviso-prueba  # ademas manda un push de prueba a todos los suscriptos
 
-Aviso principal: notificacion push al celular con la app ntfy (canal = "ntfy_topic"
-en config.json). Email opcional, con variables de entorno
-(en GitHub: Settings > Secrets > Actions):
-  SMTP_USER   tu cuenta de Gmail (ej: tunombre@gmail.com)
-  SMTP_PASS   "contrasena de aplicacion" de Google (16 letras)
-  MAIL_TO     destinatario (opcional; por defecto = SMTP_USER)
+Secrets (GitHub > Settings > Secrets and variables > Actions):
+  VAPID_PRIVATE_KEY   clave privada para firmar las notificaciones push (obligatorio)
+  NTFY_TOPIC_<PERFIL> (opcional) canal de ntfy extra para un perfil, ej. NTFY_TOPIC_FRANCO
+  SMTP_USER/SMTP_PASS (opcional) Gmail + contrasena de aplicacion, para perfiles con "email"
 """
 import hashlib
 import html
@@ -34,6 +35,8 @@ import urllib.request
 from datetime import datetime, timezone, timedelta
 from email.mime.text import MIMEText
 from pathlib import Path
+
+import webpush
 
 BASE = Path(__file__).resolve().parent
 CONFIG = BASE / "config.json"
@@ -320,20 +323,42 @@ def enviar_email(nuevas, to=None):
         s.sendmail(user, [x.strip() for x in to.split(",")], msg.as_string())
 
 
+SITE_DATA = BASE / "docs" / "data"
+SUBS = BASE / "subs.enc"
+DIAS_LARGO = {"lunes": "Lunes", "martes": "Martes", "miercoles": "Miércoles",
+              "jueves": "Jueves", "viernes": "Viernes", "sabado": "Sábado"}
+
+
+def ahora_iso():
+    return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+
+
+def slug(p):
+    return p.get("slug") or re.sub(r"[^a-z0-9]+", "-", norm(p["nombre"]).lower()).strip("-")
+
+
 def cargar_perfiles(cfg):
     """config.json puede tener "perfiles": [...] o (formato viejo) un solo perfil suelto."""
-    if "perfiles" in cfg:
-        return [p for p in cfg["perfiles"] if p.get("activo", True)]
-    return [dict(cfg, nombre=cfg.get("nombre", "principal"))]
+    perfiles = cfg["perfiles"] if "perfiles" in cfg else [dict(cfg, nombre=cfg.get("nombre", "principal"))]
+    perfiles = [p for p in perfiles if p.get("activo", True)]
+    for p in perfiles:
+        p["slug"] = slug(p)
+    return perfiles
 
 
 def cargar_vistos(perfiles):
+    """{slug: {id_oferta: primera_vez_iso}}. Migra formatos viejos."""
     if not VISTOS.exists():
         return {}
     data = json.loads(VISTOS.read_text())
-    if isinstance(data, list):  # formato viejo: lista unica -> primer perfil
-        return {perfiles[0]["nombre"]: set(data)}
-    return {k: set(v) for k, v in data.items()}
+    viejo = "2026-11-30T12:00:00Z"
+    if isinstance(data, list):
+        data = {perfiles[0]["slug"]: data}
+    out = {}
+    for k, v in data.items():
+        k2 = next((p["slug"] for p in perfiles if k in (p["slug"], p["nombre"])), k)
+        out[k2] = dict.fromkeys(v, viejo) if isinstance(v, list) else dict(v)
+    return out
 
 
 def log_ofertas(candidatas, vistos):
@@ -345,19 +370,164 @@ def log_ofertas(candidatas, vistos):
               f"revista={g(d, 'supl_revista')} cierre={g(d, 'finoferta')}")
 
 
+def _limpio(v):
+    v = "" if v is None else str(v).strip()
+    return "" if v.startswith("9999") else v
+
+
+ACENTOS = {"MORON": "Morón", "ITUZAINGO": "Ituzaingó", "LANUS": "Lanús", "ESTEBAN ECHEVERRIA": "Esteban Echeverría",
+           "JOSE C. PAZ": "José C. Paz", "SAN MARTIN": "San Martín", "TRES DE FEBRERO": "Tres de Febrero",
+           "LA MATANZA": "La Matanza", "MALVINAS ARGENTINAS": "Malvinas Argentinas"}
+MINUS = {"De", "Del", "La", "Las", "Los", "Y", "E", "En", "A", "Al", "Con"}
+
+
+def bonito(t):
+    """Pasa TEXTO EN MAYUSCULAS a Formato Titulo (deja igual lo que ya tiene minusculas)."""
+    if not t or t != t.upper():
+        return t
+    pal = t.lower().split()
+    out = [w if (i and w.title() in MINUS) else (w.upper() if re.fullmatch(r"[ivx]+|n[°º]?\d*", w) else w.capitalize())
+           for i, w in enumerate(pal)]
+    return " ".join(out)
+
+
+def horario(h):
+    h = re.sub(r"(?<=\d)\s*a\s*(?=\d)", " a ", h, flags=re.I)
+    return re.sub(r"(\d{1,2})[.,](\d{2})", r"\1:\2", h).strip()
+
+
+def oferta_app(cod, d, primera_vez):
+    """Registro prolijo para la app."""
+    area = _limpio(g(d, "descripcionarea", "cargo"))
+    area = re.sub(r"\s*\(" + re.escape(cod) + r"\)\s*$", "", area, flags=re.I) or area
+    rev = _limpio(g(d, "supl_revista"))
+    turno = _limpio(g(d, "turno"))
+    return {
+        "id": id_oferta(d),
+        "codigo": cod,
+        "area": bonito(area),
+        "distrito": ACENTOS.get(norm(g(d, "descdistrito")), bonito(_limpio(g(d, "descdistrito")))),
+        "escuela": _limpio(g(d, "escuela")),
+        "domicilio": bonito(_limpio(g(d, "domiciliodesempeno"))),
+        "curso": _limpio(g(d, "cursodivision")),
+        "turno": TURNOS.get(turno.upper(), turno),
+        "jornada": _limpio(g(d, "jornada")),
+        "horas": _limpio(g(d, "hsmodulos")),
+        "dias": [{"dia": DIAS_LARGO[k], "horario": horario(_limpio(g(d, k)))} for k, _ in DIAS if _limpio(g(d, k))],
+        "revista": REVISTA.get(rev.upper(), rev),
+        "desde": _limpio(g(d, "supl_desde"))[:10],
+        "hasta": _limpio(g(d, "supl_hasta"))[:10],
+        "reemplazo": bonito(_limpio(g(d, "reemp_motivo"))),
+        "observaciones": _limpio(g(d, "observaciones")),
+        "tipo": _limpio(g(d, "tipooferta")),
+        "inicio": _limpio(g(d, "iniciooferta")),
+        "cierre": _limpio(g(d, "finoferta")),
+        "primera_vez": primera_vez,
+    }
+
+
+def escribir_json(path, obj):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    nuevo = json.dumps(obj, ensure_ascii=False, indent=1)
+    if not path.exists() or path.read_text(encoding="utf-8") != nuevo:
+        path.write_text(nuevo, encoding="utf-8")
+
+
+# ---------- Suscripciones push ----------
+
+def cargar_subs(vapid):
+    if not vapid or not SUBS.exists():
+        return {}
+    try:
+        return webpush.leer_cifrado(SUBS.read_text().strip(), vapid)
+    except Exception as ex:
+        print(f"No se pudieron leer las suscripciones: {ex}", file=sys.stderr)
+        return {}
+
+
+def recibir_altas(cfg, subs, perfiles):
+    """Las apps publican su suscripcion en un canal de ntfy; aca las incorporamos."""
+    topic = cfg.get("canal_suscripciones")
+    if not topic:
+        return False
+    slugs = {p["slug"] for p in perfiles}
+    try:
+        req = urllib.request.Request(f"https://ntfy.sh/{topic}/json?poll=1&since=all",
+                                     headers={"User-Agent": "alertas-apd"})
+        with urllib.request.urlopen(req, timeout=30) as r:
+            lineas = r.read().decode("utf-8", "replace").splitlines()
+    except Exception as ex:
+        print(f"No se pudo leer el canal de suscripciones: {ex}", file=sys.stderr)
+        return False
+    cambio = False
+    for ln in lineas:
+        try:
+            ev = json.loads(ln)
+            if ev.get("event") != "message":
+                continue
+            m = json.loads(ev.get("message", ""))
+            sub, perfil = m.get("sub") or {}, m.get("perfil")
+            ep = sub.get("endpoint", "")
+            if perfil not in slugs or not ep.startswith("https://") or not sub.get("keys", {}).get("p256dh"):
+                continue
+            lista = subs.setdefault(perfil, {})
+            if m.get("accion") == "baja":
+                if lista.pop(ep, None):
+                    cambio = True
+                    print(f"[{perfil}] baja de un dispositivo")
+            elif ep not in lista:
+                lista[ep] = {"endpoint": ep, "keys": {"p256dh": sub["keys"]["p256dh"], "auth": sub["keys"]["auth"]},
+                             "alta": ahora_iso(), "disp": str(m.get("disp", ""))[:60]}
+                cambio = True
+                print(f"[{perfil}] nuevo dispositivo suscripto ({lista[ep]['disp']})")
+            # si el dispositivo se mudo de perfil, sacarlo de los otros
+            for otro, l2 in subs.items():
+                if otro != perfil and m.get("accion") != "baja" and l2.pop(ep, None):
+                    cambio = True
+        except Exception:
+            continue
+    return cambio
+
+
+def mensaje_push(nuevas_app, app_url):
+    if len(nuevas_app) == 1:
+        o = nuevas_app[0]
+        titulo = f"Nueva oferta: {o['area']}"
+        partes = [o["distrito"], o["curso"] and f"Curso {o['curso']}", o["turno"] and f"Turno {o['turno']}"]
+        cuerpo = " · ".join(x for x in partes if x)
+        if o["cierre"]:
+            cuerpo += f"\nCierra {fecha(o['cierre'], True)}"
+        url = f"{app_url}#o-{o['id']}"
+    else:
+        titulo = f"{len(nuevas_app)} ofertas nuevas para vos"
+        cuerpo = "\n".join(f"• {o['area']} — {o['distrito']}" for o in nuevas_app[:4])
+        if len(nuevas_app) > 4:
+            cuerpo += f"\n+ {len(nuevas_app) - 4} más"
+        url = f"{app_url}#nuevas"
+    return {"title": titulo, "body": cuerpo, "url": url, "tag": "apd-" + nuevas_app[0]["id"]}
+
+
 def main():
     prueba = "--prueba" in sys.argv
     debug = "--debug" in sys.argv
     cfg = json.loads(CONFIG.read_text(encoding="utf-8"))
     perfiles = cargar_perfiles(cfg)
+    app_url = cfg.get("app_url", "")
+    vapid = os.environ.get("VAPID_PRIVATE_KEY", "").strip()
+    contacto = app_url or "https://github.com"
+
+    subs = cargar_subs(vapid)
+    subs_cambio = recibir_altas(cfg, subs, perfiles) if vapid else False
+    if not vapid:
+        print("AVISO: falta el secret VAPID_PRIVATE_KEY; no se envian notificaciones push.")
 
     if "--aviso-prueba" in sys.argv:
         for p in perfiles:
-            if p.get("ntfy_topic"):
-                enviar_ntfy(p["ntfy_topic"], [("TEST", {
-                    "descripcionarea": f"Aviso de prueba para {p['nombre']}: si ves esto, las alertas funcionan",
-                    "descdistrito": ", ".join(p["distritos"])})])
-                print(f"Aviso de prueba enviado a {p['nombre']}.")
+            datos = {"title": f"¡Hola {p['nombre']}! 👋", "body": "Las notificaciones de Alertas APD funcionan.",
+                     "url": app_url, "tag": "apd-prueba"}
+            for ep, sub in list(subs.get(p["slug"], {}).items()):
+                st = webpush.enviar(sub, datos, vapid, contacto)
+                print(f"[{p['slug']}] push de prueba -> {st}")
 
     vistos = cargar_vistos(perfiles)
 
@@ -381,42 +551,67 @@ def main():
         print("Campos de la API:", ", ".join(sorted(todos[0].keys())) if todos else "-")
         print(json.dumps(todos[:2], indent=2, ensure_ascii=False))
         return
-    if errores and not todos:
-        sys.exit("No se pudo consultar ningun distrito: " + "; ".join(errores))
+
+    ok = not (errores and not todos)
+    escribir_json(SITE_DATA / "perfiles.json", [
+        {"slug": p["slug"], "nombre": p["nombre"], "titulo": p.get("titulo", ""),
+         "distritos": [ACENTOS.get(norm(x), bonito(norm(x))) for x in p["distritos"]]} for p in perfiles])
+    # estado.json cambia en cada corrida: no se commitea (solo se publica)
+    escribir_json(SITE_DATA / "estado.json", {"ultima_revision": ahora_iso(), "ok": ok,
+                                              "errores": errores})
+    if not ok:
+        print("No se pudo consultar ningun distrito: " + "; ".join(errores), file=sys.stderr)
+        return 1
 
     fallos = []
     for p in perfiles:
-        nombre = p["nombre"]
+        sl = p["slug"]
         mios = [d for dist in p["distritos"] for d in docs.get(norm(dist), [])]
-        ya = vistos.setdefault(nombre, set())
+        if any(norm(dist) not in docs for dist in p["distritos"]):
+            print(f"[{sl}] (faltan distritos por error; no se actualiza su listado)")
+            continue
+        ya = vistos.setdefault(sl, {})
         candidatas = filtrar(mios, p)
         nuevas = [(c, d) for c, d in candidatas if id_oferta(d) not in ya]
-        print(f"[{nombre}] Coinciden: {len(candidatas)} | Nuevas: {len(nuevas)}")
+        print(f"[{sl}] Coinciden: {len(candidatas)} | Nuevas: {len(nuevas)}")
         log_ofertas(candidatas, ya)
+        t = ahora_iso()
+        for _, d in nuevas:
+            ya[id_oferta(d)] = t
+        lista = [oferta_app(c, d, ya[id_oferta(d)]) for c, d in candidatas]
+        lista.sort(key=lambda o: (o["cierre"], o["area"], o["curso"]))
+        escribir_json(SITE_DATA / f"{sl}.json", {"perfil": sl, "ofertas": lista})
         if prueba or not nuevas:
             continue
+
+        nuevas_app = [o for o in lista if o["primera_vez"] == t]
         try:
-            avisado = False
-            if p.get("ntfy_topic"):
-                enviar_ntfy(p["ntfy_topic"], nuevas)
-                print(f"[{nombre}] Notificacion enviada (ntfy).")
-                avisado = True
+            if vapid:
+                msg = mensaje_push(nuevas_app, app_url)
+                for ep, sub in list(subs.get(sl, {}).items()):
+                    st = webpush.enviar(sub, msg, vapid, contacto)
+                    print(f"[{sl}] push -> {st} ({sub.get('disp', '')})")
+                    if st in (404, 410):
+                        subs[sl].pop(ep, None)
+                        subs_cambio = True
+            topic = os.environ.get("NTFY_TOPIC_" + sl.upper().replace("-", "_"))
+            if topic:
+                enviar_ntfy(topic, nuevas)
             if p.get("email") and os.environ.get("SMTP_USER") and os.environ.get("SMTP_PASS"):
                 enviar_email(nuevas, p["email"])
-                print(f"[{nombre}] Email enviado.")
-                avisado = True
-            if not avisado:
-                raise RuntimeError("sin canal de aviso (ntfy_topic o email)")
-            ya |= {id_oferta(d) for _, d in nuevas}
         except Exception as ex:
-            fallos.append(f"{nombre}: {ex}")
-            print(f"[{nombre}] ERROR al avisar: {ex}", file=sys.stderr)
+            fallos.append(f"{sl}: {ex}")
+            print(f"[{sl}] ERROR al avisar: {ex}", file=sys.stderr)
 
     if not prueba:
-        VISTOS.write_text(json.dumps({k: sorted(v) for k, v in vistos.items()}, indent=0))
+        VISTOS.write_text(json.dumps(vistos, indent=0, sort_keys=True))
+        if subs_cambio and vapid:
+            SUBS.write_text(webpush.guardar_cifrado(subs, vapid) + "\n")
     if fallos:
-        sys.exit("Fallaron avisos: " + "; ".join(fallos))
+        print("Fallaron avisos: " + "; ".join(fallos), file=sys.stderr)
+        return 1
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
