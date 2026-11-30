@@ -109,16 +109,24 @@ def _get_json(url):
         raise RuntimeError(f"{ultimo} / curl: {ex2}")
 
 
-def consultar(distrito, filas=1000):
-    params = [
-        ("q", f'descdistrito:"{distrito}"'),
-        ("rows", str(filas)),
-        ("wt", "json"),
-        ("sort", "finoferta desc"),
-    ]
-    url = API + "?" + urllib.parse.urlencode(params)
-    data = _get_json(url)
-    return data.get("response", {}).get("docs", [])
+def consultar(distrito, niveles=(), filas=500, max_paginas=20):
+    """Trae TODAS las ofertas del distrito con cierre futuro (paginando)."""
+    fqs = ["finoferta:[NOW TO *]"]
+    if niveles:
+        fqs.append("descnivelmodalidad:(" + " OR ".join(f'"{n}"' for n in niveles) + ")")
+    docs, start = [], 0
+    for _ in range(max_paginas):
+        params = [("q", f'descdistrito:"{distrito}"')] + [("fq", f) for f in fqs] + [
+            ("rows", str(filas)), ("start", str(start)), ("wt", "json"),
+            ("sort", "finoferta asc, iddetalle asc"),
+        ]
+        resp = _get_json(API + "?" + urllib.parse.urlencode(params)).get("response", {})
+        lote = resp.get("docs", [])
+        docs += lote
+        start += len(lote)
+        if not lote or start >= resp.get("numFound", 0):
+            break
+    return docs
 
 
 def id_oferta(doc):
@@ -204,21 +212,52 @@ def fila_html(cod, d):
     )
 
 
+DIAS = [("lunes", "Lun"), ("martes", "Mar"), ("miercoles", "Mié"),
+        ("jueves", "Jue"), ("viernes", "Vie"), ("sabado", "Sáb")]
+REVISTA = {"S": "Suplente", "P": "Provisional", "PR": "Provisional", "SU": "Suplente"}
+
+
+def fecha(v, con_hora=False):
+    """'2026-12-01T10:30:00Z' -> '01/12 07:30' (hora Argentina)."""
+    if not v:
+        return ""
+    try:
+        dt = datetime.fromisoformat(str(v).replace("Z", "+00:00"))
+        if con_hora and dt.tzinfo is not None:
+            dt = dt.astimezone(ART)
+        return dt.strftime("%d/%m %H:%M" if con_hora else "%d/%m/%Y")
+    except ValueError:
+        return str(v)
+
+
 def texto_oferta(cod, d):
-    partes = [
-        f"**{g(d, 'cargo')}** ({cod})",
-        f"{g(d, 'descdistrito')} · {g(d, 'escuela', 'nombreescuela', 'descescuela')}",
-    ]
-    extra = " · ".join(str(x) for x in (
-        g(d, "cursodivision"), g(d, "turno"),
-        (f"{g(d, 'hsmodulos', 'horas')} hs/mód" if g(d, "hsmodulos", "horas") else ""),
-        g(d, "supl_revista", "revista", "situacionrevista"),
+    L = [f"🔧 **{g(d, 'descripcionarea', 'cargo')}**"]
+    cab = " · ".join(str(x) for x in (
+        g(d, "descdistrito"), g(d, "escuela"),
+        g(d, "cursodivision") and f"Curso {g(d, 'cursodivision')}",
+        g(d, "turno") and f"Turno {g(d, 'turno')}",
     ) if x)
-    if extra:
-        partes.append(extra)
-    if g(d, "finoferta"):
-        partes.append(f"Cierra: {g(d, 'finoferta')}")
-    return "\n".join(partes)
+    L.append(cab)
+    if g(d, "domiciliodesempeno"):
+        L.append(f"📍 {g(d, 'domiciliodesempeno')}")
+    dias = [f"{abr} {g(d, k)}" for k, abr in DIAS if str(g(d, k)).strip()]
+    hs = g(d, "hsmodulos")
+    if dias or hs:
+        L.append("🕐 " + " · ".join(([f"{hs} hs/mód"] if hs else []) + dias))
+    rev = g(d, "supl_revista")
+    rev = REVISTA.get(str(rev).upper(), rev)
+    per = ""
+    if g(d, "supl_desde") or g(d, "supl_hasta"):
+        desde, hasta = fecha(g(d, "supl_desde")), fecha(g(d, "supl_hasta"))
+        per = f"{desde} al {hasta}" if desde and hasta else (f"desde {desde}" if desde else f"hasta {hasta}")
+    if rev or per:
+        L.append("📄 " + " · ".join(x for x in (str(rev), per) if x))
+    if g(d, "reemp_motivo"):
+        L.append(f"↔️ Reemplazo: {g(d, 'reemp_motivo')}")
+    if g(d, "observaciones"):
+        L.append(f"📝 {str(g(d, 'observaciones'))[:200]}")
+    L.append(f"⏰ **Cierra: {fecha(g(d, 'finoferta'), True)}**")
+    return "\n".join(L)
 
 
 def enviar_ntfy(topic, nuevas):
@@ -294,7 +333,7 @@ def main():
     docs, errores = [], []
     for dist in cfg["distritos"]:
         try:
-            r = consultar(dist)
+            r = consultar(dist, cfg.get("niveles", []))
             print(f"{dist}: {len(r)} ofertas recibidas")
             docs += r
         except Exception as ex:
@@ -304,6 +343,8 @@ def main():
     if docs:
         print("Campos de la API:", ", ".join(sorted(docs[0].keys())))
         print("Ejemplo:", json.dumps({k: docs[0].get(k) for k in CAMPOS_AREA + ["descnivelmodalidad", "estado", "finoferta"] if k in docs[0]}, ensure_ascii=False))
+    from collections import Counter
+    print("Estados:", dict(Counter(str(g(d, "estado")) for d in docs)))
     if debug:
         print(json.dumps(docs[:2], indent=2, ensure_ascii=False))
         return
