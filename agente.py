@@ -354,8 +354,13 @@ def main():
     candidatas = filtrar(docs, cfg)
     nuevas = [(c, d) for c, d in candidatas if id_oferta(d) not in vistos]
     print(f"Coinciden: {len(candidatas)} | Nuevas: {len(nuevas)}")
-    for c, d in nuevas:
-        print(f"  - [{c}] {g(d, 'descdistrito')} | {g(d, 'cargo')} | {g(d, 'escuela')} | cierre {g(d, 'finoferta')}")
+    for c, d in candidatas:
+        marca = "NUEVA" if id_oferta(d) not in vistos else "ya avisada"
+        dias = ",".join(f"{k[:3]}={g(d, k)}" for k, _ in DIAS if str(g(d, k)).strip())
+        print(f"  - [{marca}] [{c}] {g(d, 'descdistrito')} | {g(d, 'escuela')} | idoferta={g(d, 'idoferta')} "
+              f"iddetalle={g(d, 'iddetalle')} cupof={g(d, 'cupof')} curso={g(d, 'cursodivision')} "
+              f"turno={g(d, 'turno')} hs={g(d, 'hsmodulos')} {dias} revista={g(d, 'supl_revista')} "
+              f"desde={g(d, 'supl_desde')} hasta={g(d, 'supl_hasta')} cierre={g(d, 'finoferta')}")
 
     if prueba or not nuevas:
         return
