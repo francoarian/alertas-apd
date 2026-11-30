@@ -24,7 +24,10 @@ import json
 import os
 import re
 import smtplib
+import ssl
+import subprocess
 import sys
+import urllib.error
 import unicodedata
 import urllib.parse
 import urllib.request
@@ -59,6 +62,44 @@ def g(doc, *keys, default=""):
     return default
 
 
+def _ctx_abc(nivel):
+    """Contextos TLS cada vez mas permisivos: el servidor de ABC usa una config TLS vieja
+    que OpenSSL 3 rechaza por defecto (SSLV3_ALERT_HANDSHAKE_FAILURE)."""
+    ctx = ssl.create_default_context()
+    ctx.options |= getattr(ssl, "OP_LEGACY_SERVER_CONNECT", 0x4)
+    if nivel >= 1:
+        ctx.set_ciphers("DEFAULT:@SECLEVEL=1")
+    if nivel >= 2:
+        ctx.set_ciphers("ALL:@SECLEVEL=0")
+        ctx.minimum_version = ssl.TLSVersion.TLSv1
+    return ctx
+
+
+def _get_json(url):
+    req = urllib.request.Request(url, headers={
+        "User-Agent": "Mozilla/5.0 (alertas-apd)",
+        "Accept": "application/json",
+    })
+    ultimo = None
+    for nivel in range(3):
+        try:
+            with urllib.request.urlopen(req, timeout=60, context=_ctx_abc(nivel)) as r:
+                return json.load(r)
+        except (ssl.SSLError, urllib.error.URLError) as ex:
+            if isinstance(ex, urllib.error.HTTPError):
+                raise
+            ultimo = ex
+    # Ultimo recurso: curl con cifrados legacy
+    try:
+        out = subprocess.run(
+            ["curl", "-sS", "--fail", "-m", "60", "--ciphers", "DEFAULT@SECLEVEL=0",
+             "-H", "Accept: application/json", url],
+            capture_output=True, text=True, check=True)
+        return json.loads(out.stdout)
+    except Exception as ex2:
+        raise RuntimeError(f"{ultimo} / curl: {ex2}")
+
+
 def consultar(distrito, filas=1000):
     params = [
         ("q", f'descdistrito:"{distrito}"'),
@@ -67,12 +108,7 @@ def consultar(distrito, filas=1000):
         ("sort", "finoferta desc"),
     ]
     url = API + "?" + urllib.parse.urlencode(params)
-    req = urllib.request.Request(url, headers={
-        "User-Agent": "Mozilla/5.0 (alertas-apd)",
-        "Accept": "application/json",
-    })
-    with urllib.request.urlopen(req, timeout=60) as r:
-        data = json.load(r)
+    data = _get_json(url)
     return data.get("response", {}).get("docs", [])
 
 
@@ -256,6 +292,9 @@ def main():
             errores.append(f"{dist}: {ex}")
             print(f"ERROR consultando {dist}: {ex}", file=sys.stderr)
 
+    if docs:
+        print("Campos de la API:", ", ".join(sorted(docs[0].keys())))
+        print("Ejemplo:", json.dumps({k: docs[0].get(k) for k in CAMPOS_AREA + ["descnivelmodalidad", "estado", "finoferta"] if k in docs[0]}, ensure_ascii=False))
     if debug:
         print(json.dumps(docs[:2], indent=2, ensure_ascii=False))
         return
