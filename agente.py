@@ -214,12 +214,13 @@ def fila_html(cod, d):
 
 DIAS = [("lunes", "Lun"), ("martes", "Mar"), ("miercoles", "Mié"),
         ("jueves", "Jue"), ("viernes", "Vie"), ("sabado", "Sáb")]
+TURNOS = {"M": "Mañana", "T": "Tarde", "V": "Vespertino", "N": "Noche", "TT": "Turno completo"}
 REVISTA = {"S": "Suplente", "P": "Provisional", "PR": "Provisional", "SU": "Suplente"}
 
 
 def fecha(v, con_hora=False):
     """'2026-12-01T10:30:00Z' -> '01/12 07:30' (hora Argentina)."""
-    if not v:
+    if not v or str(v).startswith("9999"):  # ABC usa 9999-12-30 como "sin fecha"
         return ""
     try:
         dt = datetime.fromisoformat(str(v).replace("Z", "+00:00"))
@@ -235,7 +236,7 @@ def texto_oferta(cod, d):
     cab = " · ".join(str(x) for x in (
         g(d, "descdistrito"), g(d, "escuela"),
         g(d, "cursodivision") and f"Curso {g(d, 'cursodivision')}",
-        g(d, "turno") and f"Turno {g(d, 'turno')}",
+        g(d, "turno") and f"Turno {TURNOS.get(str(g(d, 'turno')).upper(), g(d, 'turno'))}",
     ) if x)
     L.append(cab)
     if g(d, "domiciliodesempeno"):
