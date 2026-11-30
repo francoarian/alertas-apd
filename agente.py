@@ -75,6 +75,15 @@ def _ctx_abc(nivel):
     return ctx
 
 
+def _parse(raw):
+    """ABC a veces responde en Latin-1 en vez de UTF-8."""
+    try:
+        txt = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        txt = raw.decode("latin-1")
+    return json.loads(txt)
+
+
 def _get_json(url):
     req = urllib.request.Request(url, headers={
         "User-Agent": "Mozilla/5.0 (alertas-apd)",
@@ -84,7 +93,7 @@ def _get_json(url):
     for nivel in range(3):
         try:
             with urllib.request.urlopen(req, timeout=60, context=_ctx_abc(nivel)) as r:
-                return json.load(r)
+                return _parse(r.read())
         except (ssl.SSLError, urllib.error.URLError) as ex:
             if isinstance(ex, urllib.error.HTTPError):
                 raise
@@ -94,8 +103,8 @@ def _get_json(url):
         out = subprocess.run(
             ["curl", "-sS", "--fail", "-m", "60", "--ciphers", "DEFAULT@SECLEVEL=0",
              "-H", "Accept: application/json", url],
-            capture_output=True, text=True, check=True)
-        return json.loads(out.stdout)
+            capture_output=True, check=True)
+        return _parse(out.stdout)
     except Exception as ex2:
         raise RuntimeError(f"{ultimo} / curl: {ex2}")
 
