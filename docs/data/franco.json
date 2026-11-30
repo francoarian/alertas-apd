@@ -1,0 +1,113 @@
+{
+ "perfil": "franco",
+ "ofertas": [
+  {
+   "id": "4426425",
+   "codigo": "LTS",
+   "area": "Lenguajes Tecnológicos",
+   "distrito": "Morón",
+   "escuela": "0100MT0008",
+   "domicilio": "Andres Ferreyra",
+   "curso": "1°1",
+   "turno": "Tarde",
+   "jornada": "JS",
+   "horas": "2",
+   "dias": [
+    {
+     "dia": "Lunes",
+     "horario": "13 a 15"
+    }
+   ],
+   "revista": "Provisional",
+   "desde": "",
+   "hasta": "",
+   "reemplazo": "",
+   "observaciones": "",
+   "tipo": "DESIGNACIONES DOCENTES",
+   "inicio": "2026-11-30T11:10:57.153Z",
+   "cierre": "2026-12-01T10:30:00Z",
+   "primera_vez": "2026-11-30T12:00:00Z"
+  },
+  {
+   "id": "4426450",
+   "codigo": "LTS",
+   "area": "Lenguajes Tecnológicos",
+   "distrito": "Morón",
+   "escuela": "0100MT0008",
+   "domicilio": "Andres Ferreyra",
+   "curso": "1°3",
+   "turno": "Mañana",
+   "jornada": "JS",
+   "horas": "2",
+   "dias": [
+    {
+     "dia": "Lunes",
+     "horario": "7:30 a 9:30"
+    }
+   ],
+   "revista": "Provisional",
+   "desde": "",
+   "hasta": "",
+   "reemplazo": "",
+   "observaciones": "",
+   "tipo": "DESIGNACIONES DOCENTES",
+   "inicio": "2026-11-30T11:17:24.077Z",
+   "cierre": "2026-12-01T10:30:00Z",
+   "primera_vez": "2026-11-30T12:00:00Z"
+  },
+  {
+   "id": "4426458",
+   "codigo": "LTS",
+   "area": "Lenguajes Tecnológicos",
+   "distrito": "Morón",
+   "escuela": "0100MT0008",
+   "domicilio": "Andres Ferreyra",
+   "curso": "1°4",
+   "turno": "Mañana",
+   "jornada": "JS",
+   "horas": "2",
+   "dias": [
+    {
+     "dia": "Lunes",
+     "horario": "9:45 a 11:45"
+    }
+   ],
+   "revista": "Provisional",
+   "desde": "",
+   "hasta": "",
+   "reemplazo": "",
+   "observaciones": "",
+   "tipo": "DESIGNACIONES DOCENTES",
+   "inicio": "2026-11-30T11:22:05.227Z",
+   "cierre": "2026-12-01T10:30:00Z",
+   "primera_vez": "2026-11-30T12:00:00Z"
+  },
+  {
+   "id": "4426463",
+   "codigo": "LTS",
+   "area": "Lenguajes Tecnológicos",
+   "distrito": "Morón",
+   "escuela": "0100MT0008",
+   "domicilio": "Andres Ferreyra",
+   "curso": "1°6",
+   "turno": "Mañana",
+   "jornada": "JS",
+   "horas": "2",
+   "dias": [
+    {
+     "dia": "Miércoles",
+     "horario": "7:30 a 9:30"
+    }
+   ],
+   "revista": "Provisional",
+   "desde": "",
+   "hasta": "",
+   "reemplazo": "",
+   "observaciones": "",
+   "tipo": "DESIGNACIONES DOCENTES",
+   "inicio": "2026-11-30T11:24:14.137Z",
+   "cierre": "2026-12-01T10:30:00Z",
+   "primera_vez": "2026-11-30T12:00:00Z"
+  }
+ ]
+}
