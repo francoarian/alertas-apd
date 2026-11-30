@@ -1,0 +1,221 @@
+#!/usr/bin/env python3
+"""
+Agente de alertas de Actos Publicos Digitales (ABC - Prov. de Buenos Aires).
+
+Consulta las ofertas publicadas, filtra por distrito / nivel / incumbencias
+y envia un email con las ofertas NUEVAS (las ya avisadas se guardan en vistos.json).
+
+Uso:
+  python agente.py            # corre normalmente (envia email si hay novedades)
+  python agente.py --prueba   # no envia email ni guarda; imprime lo que encontraria
+  python agente.py --debug    # imprime un registro crudo de la API para ver sus campos
+
+Variables de entorno para el email (en GitHub: Settings > Secrets > Actions):
+  SMTP_USER   tu cuenta de Gmail (ej: tunombre@gmail.com)
+  SMTP_PASS   "contrasena de aplicacion" de Google (16 letras)
+  MAIL_TO     destinatario (opcional; por defecto = SMTP_USER)
+"""
+import hashlib
+import html
+import json
+import os
+import re
+import smtplib
+import sys
+import unicodedata
+import urllib.parse
+import urllib.request
+from datetime import datetime, timezone, timedelta
+from email.mime.text import MIMEText
+from pathlib import Path
+
+BASE = Path(__file__).resolve().parent
+CONFIG = BASE / "config.json"
+VISTOS = BASE / "vistos.json"
+
+API = "https://servicios3.abc.gob.ar/valoracion.docente/api/apd.oferta.encabezado/select"
+LINK_APD = "https://misservicios.abc.gob.ar/actos.publicos.digitales/"
+ART = timezone(timedelta(hours=-3))
+
+# Campos donde suele venir el cargo / area de la oferta (se usan los que existan)
+CAMPOS_AREA = ["cargo", "areaincumbencia", "descripcionarea", "descarea", "area",
+               "codarea", "materia", "asignatura", "espaciocurricular"]
+
+
+def norm(s):
+    """Mayusculas, sin acentos, espacios simples."""
+    s = unicodedata.normalize("NFKD", str(s)).encode("ascii", "ignore").decode()
+    return re.sub(r"\s+", " ", s).strip().upper()
+
+
+def g(doc, *keys, default=""):
+    for k in keys:
+        v = doc.get(k)
+        if v not in (None, "", []):
+            return v[0] if isinstance(v, list) and len(v) == 1 else v
+    return default
+
+
+def consultar(distrito, filas=1000):
+    params = [
+        ("q", f'descdistrito:"{distrito}"'),
+        ("rows", str(filas)),
+        ("wt", "json"),
+        ("sort", "finoferta desc"),
+    ]
+    url = API + "?" + urllib.parse.urlencode(params)
+    req = urllib.request.Request(url, headers={
+        "User-Agent": "Mozilla/5.0 (alertas-apd)",
+        "Accept": "application/json",
+    })
+    with urllib.request.urlopen(req, timeout=60) as r:
+        data = json.load(r)
+    return data.get("response", {}).get("docs", [])
+
+
+def id_oferta(doc):
+    v = g(doc, "iddetalle", "idoferta", "id")
+    if v:
+        return str(v)
+    return hashlib.sha1(json.dumps(doc, sort_keys=True).encode()).hexdigest()[:16]
+
+
+def esta_vigente(doc):
+    estado = norm(g(doc, "estado"))
+    if estado and not any(x in estado for x in ("PUBLICADA", "ABIERTA", "VIGENTE")):
+        return False
+    fin = g(doc, "finoferta")
+    if fin:
+        try:
+            dt = datetime.fromisoformat(str(fin).replace("Z", "+00:00"))
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=ART)
+            return dt > datetime.now(timezone.utc)
+        except ValueError:
+            pass
+    return True
+
+
+def coincide_incumbencia(doc, incumbencias):
+    """Devuelve el codigo de area que coincide, o None."""
+    campos = [k for k in CAMPOS_AREA if doc.get(k)]
+    if campos:
+        texto = " | ".join(norm(g(doc, k)) for k in campos)
+    else:  # campos desconocidos: usar todos los textos, pero solo matcheo seguro
+        texto = " | ".join(norm(v) for v in doc.values() if isinstance(v, str))
+    for cod, nombre in incumbencias.items():
+        c = re.escape(norm(cod))
+        # "(AEA)" en cualquier lado, o el codigo como valor exacto de un campo de area
+        if re.search(r"\(\s*" + c + r"\s*\)", texto):
+            return cod
+        if campos and any(norm(g(doc, k)) == norm(cod) for k in campos):
+            return cod
+        if campos and re.search(r"^" + c + r"[\s\-:]", texto):
+            return cod
+        n = norm(nombre)
+        if len(n) >= 8 and n in texto:
+            return cod
+    return None
+
+
+def filtrar(docs, cfg):
+    niveles = [norm(n) for n in cfg.get("niveles", [])]
+    turnos = [norm(t) for t in cfg.get("turnos", [])]
+    out = []
+    for d in docs:
+        nivel = norm(g(d, "descnivelmodalidad", "nivelmodalidad", "nivel"))
+        if niveles and nivel and not any(n in nivel for n in niveles):
+            continue
+        if turnos:
+            t = norm(g(d, "turno"))
+            if t and not any(x in t for x in turnos):
+                continue
+        if not esta_vigente(d):
+            continue
+        cod = coincide_incumbencia(d, cfg["incumbencias"])
+        if cod:
+            out.append((cod, d))
+    return out
+
+
+def fila_html(cod, d):
+    def e(*k):
+        return html.escape(str(g(d, *k)))
+    return (
+        "<tr>"
+        f"<td>{e('descdistrito')}</td>"
+        f"<td>{e('escuela', 'nombreescuela', 'descescuela')}<br><small>{e('domiciliodesempeno', 'domicilio')}</small></td>"
+        f"<td><b>{e('cargo')}</b> ({html.escape(cod)})<br><small>{e('areaincumbencia')}</small></td>"
+        f"<td>{e('cursodivision')}</td>"
+        f"<td>{e('turno')}</td>"
+        f"<td>{e('hsmodulos', 'horas')}</td>"
+        f"<td>{e('supl_revista', 'revista', 'situacionrevista')}</td>"
+        f"<td>{e('supl_desde', 'desde')} → {e('supl_hasta', 'hasta')}</td>"
+        f"<td><b>{e('finoferta')}</b></td>"
+        "</tr>"
+    )
+
+
+def enviar_email(nuevas):
+    user = os.environ["SMTP_USER"]
+    pwd = os.environ["SMTP_PASS"]
+    to = os.environ.get("MAIL_TO") or user
+    filas = "\n".join(fila_html(c, d) for c, d in nuevas)
+    cuerpo = f"""<html><body style="font-family:Arial,sans-serif">
+<p>Se publicaron <b>{len(nuevas)}</b> oferta(s) nuevas en Actos Públicos Digitales que coinciden con tus incumbencias:</p>
+<table border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse;font-size:13px">
+<tr style="background:#eee"><th>Distrito</th><th>Escuela</th><th>Cargo / Área</th><th>Curso</th><th>Turno</th>
+<th>Hs/Mód</th><th>Revista</th><th>Período</th><th>Cierre</th></tr>
+{filas}
+</table>
+<p><a href="{LINK_APD}">Ir a Actos Públicos Digitales</a> para postularte.</p>
+<p style="color:#888;font-size:11px">Recordá: tu título requiere conjunción con título o capacitación docente.</p>
+</body></html>"""
+    msg = MIMEText(cuerpo, "html", "utf-8")
+    msg["Subject"] = f"[APD] {len(nuevas)} oferta(s) nueva(s) para vos"
+    msg["From"] = user
+    msg["To"] = to
+    host = os.environ.get("SMTP_HOST", "smtp.gmail.com")
+    with smtplib.SMTP_SSL(host, 465, timeout=60) as s:
+        s.login(user, pwd)
+        s.sendmail(user, [x.strip() for x in to.split(",")], msg.as_string())
+
+
+def main():
+    prueba = "--prueba" in sys.argv
+    debug = "--debug" in sys.argv
+    cfg = json.loads(CONFIG.read_text(encoding="utf-8"))
+    vistos = set(json.loads(VISTOS.read_text())) if VISTOS.exists() else set()
+
+    docs, errores = [], []
+    for dist in cfg["distritos"]:
+        try:
+            r = consultar(dist)
+            print(f"{dist}: {len(r)} ofertas recibidas")
+            docs += r
+        except Exception as ex:
+            errores.append(f"{dist}: {ex}")
+            print(f"ERROR consultando {dist}: {ex}", file=sys.stderr)
+
+    if debug:
+        print(json.dumps(docs[:2], indent=2, ensure_ascii=False))
+        return
+    if errores and not docs:
+        sys.exit("No se pudo consultar ningun distrito: " + "; ".join(errores))
+
+    candidatas = filtrar(docs, cfg)
+    nuevas = [(c, d) for c, d in candidatas if id_oferta(d) not in vistos]
+    print(f"Coinciden: {len(candidatas)} | Nuevas: {len(nuevas)}")
+    for c, d in nuevas:
+        print(f"  - [{c}] {g(d, 'descdistrito')} | {g(d, 'cargo')} | {g(d, 'escuela')} | cierre {g(d, 'finoferta')}")
+
+    if prueba or not nuevas:
+        return
+    enviar_email(nuevas)
+    vistos |= {id_oferta(d) for _, d in nuevas}
+    VISTOS.write_text(json.dumps(sorted(vistos), indent=0))
+    print("Email enviado.")
+
+
+if __name__ == "__main__":
+    main()
