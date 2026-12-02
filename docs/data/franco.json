@@ -2,101 +2,79 @@
  "perfil": "franco",
  "ofertas": [
   {
-   "id": "4426425",
-   "codigo": "LTS",
-   "area": "Lenguajes Tecnológicos",
-   "distrito": "Morón",
-   "escuela": "0100MT0008",
-   "domicilio": "Andres Ferreyra",
-   "curso": "1°1",
-   "turno": "Tarde",
+   "id": "4428734",
+   "codigo": "/PR",
+   "area": "Preceptor",
+   "distrito": "La Matanza",
+   "escuela": "0069MT0006",
+   "domicilio": "Centenario y Ruta Nac. N. 3",
+   "curso": "c",
+   "turno": "Mañana",
    "jornada": "JS",
-   "horas": "2",
+   "horas": "1",
    "dias": [
     {
      "dia": "Lunes",
-     "horario": "13 a 15"
-    }
-   ],
-   "revista": "Provisional",
-   "desde": "",
-   "hasta": "",
-   "reemplazo": "",
-   "observaciones": "",
-   "tipo": "DESIGNACIONES DOCENTES",
-   "inicio": "2026-11-30T11:10:57.153Z",
-   "cierre": "2026-12-01T10:30:00Z",
-   "primera_vez": "2026-11-30T12:00:00Z"
-  },
-  {
-   "id": "4426450",
-   "codigo": "LTS",
-   "area": "Lenguajes Tecnológicos",
-   "distrito": "Morón",
-   "escuela": "0100MT0008",
-   "domicilio": "Andres Ferreyra",
-   "curso": "1°3",
-   "turno": "Mañana",
-   "jornada": "JS",
-   "horas": "2",
-   "dias": [
+     "horario": "07:30 a 12:00"
+    },
     {
-     "dia": "Lunes",
-     "horario": "7:30 a 9:30"
-    }
-   ],
-   "revista": "Provisional",
-   "desde": "",
-   "hasta": "",
-   "reemplazo": "",
-   "observaciones": "",
-   "tipo": "DESIGNACIONES DOCENTES",
-   "inicio": "2026-11-30T11:17:24.077Z",
-   "cierre": "2026-12-01T10:30:00Z",
-   "primera_vez": "2026-11-30T12:00:00Z"
-  },
-  {
-   "id": "4426458",
-   "codigo": "LTS",
-   "area": "Lenguajes Tecnológicos",
-   "distrito": "Morón",
-   "escuela": "0100MT0008",
-   "domicilio": "Andres Ferreyra",
-   "curso": "1°4",
-   "turno": "Mañana",
-   "jornada": "JS",
-   "horas": "2",
-   "dias": [
-    {
-     "dia": "Lunes",
-     "horario": "9:45 a 11:45"
-    }
-   ],
-   "revista": "Provisional",
-   "desde": "",
-   "hasta": "",
-   "reemplazo": "",
-   "observaciones": "",
-   "tipo": "DESIGNACIONES DOCENTES",
-   "inicio": "2026-11-30T11:22:05.227Z",
-   "cierre": "2026-12-01T10:30:00Z",
-   "primera_vez": "2026-11-30T12:00:00Z"
-  },
-  {
-   "id": "4426463",
-   "codigo": "LTS",
-   "area": "Lenguajes Tecnológicos",
-   "distrito": "Morón",
-   "escuela": "0100MT0008",
-   "domicilio": "Andres Ferreyra",
-   "curso": "1°6",
-   "turno": "Mañana",
-   "jornada": "JS",
-   "horas": "2",
-   "dias": [
+     "dia": "Martes",
+     "horario": "07:30 a 12:00"
+    },
     {
      "dia": "Miércoles",
-     "horario": "7:30 a 9:30"
+     "horario": "07:30 a 12:00"
+    },
+    {
+     "dia": "Jueves",
+     "horario": "07:30 a 12:00"
+    },
+    {
+     "dia": "Viernes",
+     "horario": "07:30 a 12:00"
+    }
+   ],
+   "revista": "Suplente",
+   "desde": "2026-11-25",
+   "hasta": "2026-12-24",
+   "reemplazo": "Licencia medica(ART114medica)",
+   "observaciones": "",
+   "tipo": "DESIGNACIONES DOCENTES",
+   "inicio": "2026-12-01T11:33:26.890Z",
+   "cierre": "2026-12-02T07:30:00Z",
+   "primera_vez": "2026-12-02T07:20:28Z"
+  },
+  {
+   "id": "4429218",
+   "codigo": "/PR",
+   "area": "Preceptor",
+   "distrito": "Morón",
+   "escuela": "0100MT0006",
+   "domicilio": "Rivadavia",
+   "curso": "3°4",
+   "turno": "Tarde",
+   "jornada": "JS",
+   "horas": "0",
+   "dias": [
+    {
+     "dia": "Lunes",
+     "horario": "13:20 a 17:50"
+    },
+    {
+     "dia": "Martes",
+     "horario": "13:20 a 17:50"
+    },
+    {
+     "dia": "Miércoles",
+     "horario": "13:20 a 17:50"
+    },
+    {
+     "dia": "Jueves",
+     "horario": "13:20 a 17:50"
+    },
+    {
+     "dia": "Viernes",
+     "horario": "13:20 a 17:50"
     }
    ],
    "revista": "Provisional",
@@ -105,9 +83,9 @@
    "reemplazo": "",
    "observaciones": "",
    "tipo": "DESIGNACIONES DOCENTES",
-   "inicio": "2026-11-30T11:24:14.137Z",
-   "cierre": "2026-12-01T10:30:00Z",
-   "primera_vez": "2026-11-30T12:00:00Z"
+   "inicio": "2026-12-01T14:23:09.617Z",
+   "cierre": "2026-12-02T10:30:00Z",
+   "primera_vez": "2026-12-02T07:20:28Z"
   }
  ]
 }
