@@ -1,32 +1,4 @@
 {
  "perfil": "franco",
- "ofertas": [
-  {
-   "id": "4434680",
-   "codigo": "LTE",
-   "area": "Lenguajes Tecnológicos",
-   "distrito": "Morón",
-   "escuela": "0100MT0001",
-   "domicilio": "Santiago del Estero",
-   "curso": "2°4 GRUPO B",
-   "turno": "Tarde",
-   "jornada": "JS",
-   "horas": "2",
-   "dias": [
-    {
-     "dia": "Miércoles",
-     "horario": "13 a 15"
-    }
-   ],
-   "revista": "Provisional",
-   "desde": "",
-   "hasta": "",
-   "reemplazo": "",
-   "observaciones": "",
-   "tipo": "DESIGNACIONES DOCENTES",
-   "inicio": "2026-12-09T10:47:15.770Z",
-   "cierre": "2026-12-10T10:30:00Z",
-   "primera_vez": "2026-12-10T00:24:19Z"
-  }
- ]
+ "ofertas": []
 }
