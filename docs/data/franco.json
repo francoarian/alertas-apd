@@ -1,4 +1,177 @@
 {
  "perfil": "franco",
- "ofertas": []
+ "ofertas": [
+  {
+   "id": "4436924",
+   "codigo": "/PR",
+   "area": "Preceptor",
+   "distrito": "Ituzaingó",
+   "escuela": "0136MT0001",
+   "domicilio": "Mansilla",
+   "curso": "0",
+   "turno": "Vespertino",
+   "jornada": "JS",
+   "horas": "0",
+   "dias": [
+    {
+     "dia": "Lunes",
+     "horario": "17:30 a 22:00 HS"
+    },
+    {
+     "dia": "Martes",
+     "horario": "17:30 a 22:00 HS"
+    },
+    {
+     "dia": "Miércoles",
+     "horario": "17:30 a 22:00 HS"
+    },
+    {
+     "dia": "Jueves",
+     "horario": "17:30 a 22:00 HS"
+    },
+    {
+     "dia": "Viernes",
+     "horario": "17:30 a 22:00 HS"
+    }
+   ],
+   "revista": "Suplente",
+   "desde": "2026-12-14",
+   "hasta": "2026-12-29",
+   "reemplazo": "Licencia medica(ART114medica)",
+   "observaciones": "",
+   "tipo": "DESIGNACIONES DOCENTES",
+   "inicio": "2026-12-11T10:03:51.553Z",
+   "cierre": "2026-12-14T07:30:00Z",
+   "primera_vez": "2026-12-12T02:56:40Z"
+  },
+  {
+   "id": "4436929",
+   "codigo": "/PR",
+   "area": "Preceptor",
+   "distrito": "Ituzaingó",
+   "escuela": "0136MT0001",
+   "domicilio": "Mansilla",
+   "curso": "4 y 5     1MMO",
+   "turno": "Mañana",
+   "jornada": "JS",
+   "horas": "0",
+   "dias": [
+    {
+     "dia": "Lunes",
+     "horario": "7:20 a 11:50 HS"
+    },
+    {
+     "dia": "Martes",
+     "horario": "7:20 a 11:50 HS"
+    },
+    {
+     "dia": "Miércoles",
+     "horario": "7:20 a 11:50 HS"
+    },
+    {
+     "dia": "Jueves",
+     "horario": "7:20 a 11:50 HS"
+    },
+    {
+     "dia": "Viernes",
+     "horario": "7:20 a 11:50 HS"
+    }
+   ],
+   "revista": "Suplente",
+   "desde": "2026-12-14",
+   "hasta": "2026-12-25",
+   "reemplazo": "Licencia no medica por ARTICULO 114(ART114NOmedica)",
+   "observaciones": "",
+   "tipo": "DESIGNACIONES DOCENTES",
+   "inicio": "2026-12-11T10:26:37.490Z",
+   "cierre": "2026-12-14T07:30:00Z",
+   "primera_vez": "2026-12-12T02:56:40Z"
+  },
+  {
+   "id": "4437234",
+   "codigo": "/PR",
+   "area": "Preceptor",
+   "distrito": "La Matanza",
+   "escuela": "0069MT0006",
+   "domicilio": "Centenario y Ruta Nac. N. 3",
+   "curso": "C",
+   "turno": "Mañana",
+   "jornada": "JS",
+   "horas": "1",
+   "dias": [
+    {
+     "dia": "Lunes",
+     "horario": "7:30 a 12"
+    },
+    {
+     "dia": "Martes",
+     "horario": "7:30 a 12"
+    },
+    {
+     "dia": "Miércoles",
+     "horario": "7:30 a 12"
+    },
+    {
+     "dia": "Jueves",
+     "horario": "7:30 a 12"
+    },
+    {
+     "dia": "Viernes",
+     "horario": "7:30 a 12"
+    }
+   ],
+   "revista": "Suplente",
+   "desde": "2026-11-25",
+   "hasta": "2026-12-24",
+   "reemplazo": "Licencia medica(ART114medica)",
+   "observaciones": "",
+   "tipo": "DESIGNACIONES DOCENTES",
+   "inicio": "2026-12-11T13:55:17.507Z",
+   "cierre": "2026-12-14T07:30:00Z",
+   "primera_vez": "2026-12-12T02:56:40Z"
+  },
+  {
+   "id": "4436916",
+   "codigo": "/PR",
+   "area": "Preceptor",
+   "distrito": "Ituzaingó",
+   "escuela": "0136MT0001",
+   "domicilio": "Mansilla",
+   "curso": "CURSOS DE TALLER CICLO BÁSICO.",
+   "turno": "Mañana",
+   "jornada": "JS",
+   "horas": "0",
+   "dias": [
+    {
+     "dia": "Lunes",
+     "horario": "7:20 a 11:50 HS"
+    },
+    {
+     "dia": "Martes",
+     "horario": "7:20 a 11:50 HS"
+    },
+    {
+     "dia": "Miércoles",
+     "horario": "7:20 a 11:50 HS"
+    },
+    {
+     "dia": "Jueves",
+     "horario": "7:20 a 11:50 HS"
+    },
+    {
+     "dia": "Viernes",
+     "horario": "7:20 a 11:50 HS"
+    }
+   ],
+   "revista": "Suplente",
+   "desde": "2026-12-14",
+   "hasta": "2026-12-29",
+   "reemplazo": "Licencia medica(ART114medica)",
+   "observaciones": "",
+   "tipo": "DESIGNACIONES DOCENTES",
+   "inicio": "2026-12-11T10:03:51.553Z",
+   "cierre": "2026-12-14T07:30:00Z",
+   "primera_vez": "2026-12-12T02:56:40Z"
+  }
+ ]
 }
