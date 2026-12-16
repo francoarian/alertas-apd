@@ -1,4 +1,32 @@
 {
  "perfil": "franco",
- "ofertas": []
+ "ofertas": [
+  {
+   "id": "4438728",
+   "codigo": "CEN",
+   "area": "Centrales Eléctricas",
+   "distrito": "Morón",
+   "escuela": "0100MT0008",
+   "domicilio": "Andres Ferreyra",
+   "curso": "6°3",
+   "turno": "Mañana",
+   "jornada": "JS",
+   "horas": "3",
+   "dias": [
+    {
+     "dia": "Lunes",
+     "horario": "9:45 a 12:50"
+    }
+   ],
+   "revista": "Suplente",
+   "desde": "2026-12-10",
+   "hasta": "2026-12-30",
+   "reemplazo": "Licencia medica(ART114medica)",
+   "observaciones": "",
+   "tipo": "DESIGNACIONES DOCENTES",
+   "inicio": "2026-12-15T11:56:16.840Z",
+   "cierre": "2026-12-16T10:30:00Z",
+   "primera_vez": "2026-12-16T04:34:36Z"
+  }
+ ]
 }
